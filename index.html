@@ -3,29 +3,34 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>実質セット数カウンター（試作）</title>
-<meta name="description" content="補助的に使った部位を0.5セットとして数え、部位別の週間セット数の目安を計算する試作ツールです。">
+<title>筋トレ「週間セット数」自動チェック</title>
+<meta name="description" content="普段の筋トレメニューを選ぶだけで、部位ごとの1週間のセット数を自動で合計します。">
 <meta property="og:type" content="website">
-<meta property="og:title" content="実質セット数カウンター（試作）">
-<meta property="og:description" content="補助的に使った部位を0.5セットとして数え、部位別の週間セット数の目安を計算します。">
+<meta property="og:title" content="筋トレ「週間セット数」自動チェック">
+<meta property="og:description" content="普段の筋トレメニューを選ぶだけで、部位ごとの1週間のセット数を自動で合計します。">
 <meta name="twitter:card" content="summary">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23257de0' d='M4 6h24v8H4z'/%3E%3Cpath fill='%23f47230' d='M4 18h14v8H4z'/%3E%3C/svg%3E">
 <style>
-:root{color-scheme:light;--page:#fff;--ink:#191919;--sub:#5c6167;--line:#dfe3e7;--btn:#eef1f4;--bar:#257de0;--focus:#1757ac}
-@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#191919;--ink:#efefef;--sub:#a8adb3;--line:#36393d;--btn:#2b2e32;--bar:#338ced;--focus:#84b9f3}}
+:root{color-scheme:light;--page:#fff;--ink:#191919;--sub:#5c6167;--line:#dfe3e7;--btn:#eef1f4;--bar:#257de0;--side:#f47230;--focus:#1757ac}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#191919;--ink:#efefef;--sub:#a8adb3;--line:#36393d;--btn:#2b2e32;--bar:#338ced;--side:#e76624;--focus:#84b9f3}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif}
 main{max-width:520px;margin:auto;padding:10px 16px 40px}
-h1{font-size:.8125rem;font-weight:400;color:var(--sub);margin:0 0 4px}
-h2{font-size:1.25rem;line-height:1.35;margin:0}
+h1{font-size:clamp(1.05rem,5.2vw,1.5rem);line-height:1.3;margin:0 0 4px}
+h2{font-size:clamp(.875rem,4.2vw,1.2rem);line-height:1.35;margin:0}
+.lead{font-size:.8125rem;line-height:1.5;margin:0}
+.how{list-style:none;margin:8px 0 14px;padding:7px 0;border-block:1px solid var(--line);font-size:clamp(.65625rem,3vw,.875rem);line-height:1.65}
+.legend{display:flex;flex-wrap:wrap;gap:0 14px;font-size:.8125rem;margin-top:3px}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px}
+.m{background:var(--bar)}.s{background:var(--side)}
 .sub{color:var(--sub);font-size:.8125rem;margin:0}
-section+section{margin-top:18px}
+section+section{margin-top:12px}
 button,select{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
 :focus-visible,.pick:focus-within{outline:3px solid var(--focus);outline-offset:1px;border-radius:8px}
 .row{display:grid;grid-template-columns:minmax(0,1fr) 106px 106px;gap:8px;align-items:center}
 .head{color:var(--sub);font-size:.75rem;text-align:center;margin-top:4px}
-#list .row{padding:3px 0}
+#list .row{padding:2px 0}
 .pick{position:relative;min-height:44px;display:flex;align-items:center;font-size:.875rem;font-weight:600;line-height:1.3}
 .pick span{word-break:keep-all;overflow-wrap:anywhere}
 .pick::after{content:"";flex:none;margin-left:6px;border:4px solid transparent;border-top:5px solid var(--sub);border-bottom:0}
@@ -36,9 +41,9 @@ button{cursor:pointer;touch-action:manipulation}
 .step button:disabled{opacity:.35;cursor:default}
 .step output{font-weight:700;font-size:1.125rem;font-variant-numeric:tabular-nums}
 .add{display:inline-flex;color:var(--focus)}.add::after{display:none}
-.bar{display:grid;grid-template-columns:7.6em minmax(0,1fr) 2.6em;gap:8px;align-items:center;min-height:28px;font-size:.875rem}
+.bar{display:grid;grid-template-columns:5.8em minmax(0,1fr) 2.6em;gap:8px;align-items:center;min-height:28px;font-size:.875rem}
 .bar b{text-align:right;font-size:1rem;font-variant-numeric:tabular-nums}
-.bar i{display:block;height:16px;min-width:2px;background:var(--bar);border-radius:0 4px 4px 0;transition:width .15s}
+.bar div{display:flex;gap:2px}.bar i{display:block;height:16px;min-width:2px;transition:width .15s}.bar i:last-child{border-radius:0 4px 4px 0}
 #chart{margin-top:6px}
 .notes{border-top:1px solid var(--line);padding-top:16px}
 .notes h2{font-size:1rem;margin-bottom:6px}
@@ -53,37 +58,43 @@ a{color:inherit;overflow-wrap:anywhere}
 @media(max-width:400px){.pick{font-size:.8125rem}.pick::after{margin-left:3px}}
 @media(max-width:350px){.row{grid-template-columns:minmax(0,1fr) 98px 98px;gap:5px}.step{grid-template-columns:36px 1fr 36px}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
-@media(forced-colors:active){.bar i{forced-color-adjust:none}}
+@media(forced-colors:active){.bar i,.legend i{forced-color-adjust:none}}
 </style>
 </head>
 <body>
 <main>
-<h1>実質セット数カウンター（試作）</h1>
+<h1>筋トレ「週間セット数」自動チェック</h1>
+<p class="lead">普段のメニューを選ぶだけで、補助で使う筋肉（0.5セット換算）も含めた「部位ごとの多い・少ない」がわかります。</p>
+<ol class="how" aria-label="使い方 3ステップ">
+<li>① 自分のメニューに合わせて「＋ / −」を押す</li>
+<li>② 押した瞬間に、下の棒グラフが自動で伸び縮みする</li>
+<li>③ 「多い部位・少ない部位」を見て、今週のメニュー調整に使う</li>
+</ol>
 <section>
-<h2>1. 種目とセット数を選ぶ</h2>
+<h2>STEP 1：1週間のメニューを調整する</h2>
 <div class="row head" aria-hidden="true"><span></span><span>1回のセット数</span><span>週の回数</span></div>
 <div id="list"></div>
 <label class="pick add">＋ 種目を追加<select id="add" aria-label="追加する種目"></select></label>
 </section>
 <section>
-<h2>2. 部位別の合計グラフを見る</h2>
-<p class="sub">1週間のセット数。補助で使った部位は0.5で計算</p>
+<h2>STEP 2：部位ごとの合計セット数（自動計算）</h2>
+<div class="legend"><span><i class="m"></i>メインで効く分</span><span><i class="s"></i>ついでに効く分（0.5換算）</span></div>
 <div id="chart"></div>
 </section>
 <section class="notes">
 <h2>この計算の前提</h2>
 <ul>
-<li>主に使う部位は1、補助で使う部位は0.5として合計します。</li>
-<li>0.5は、67研究・2,058人の解析で、比べた3通りのうちデータに最も合ったと報告された数え方です。一律の仮定で、種目ごとの効果を測った値ではありません。</li>
+<li>「多い・少ない」は、部位どうしを見比べるための目安です。あなたの適量を判定するものでも、医療上の助言でもありません。</li>
+<li>メインで使う部位は1セット、ついでに使う部位は0.5セットとして足しています。例：ベンチプレス1セット＝胸1、二の腕0.5。</li>
+<li>0.5は、67研究・2,058人の解析で、比べた3通りのうちデータに最も合ったと報告された数え方です。一律の仮定で、実際の効果を測った値ではありません。</li>
 <li>対象は健康な人で、男性が約8割、平均約25歳、期間は平均約10週です。けがなどの負の影響は調べられていません。</li>
-<li>＊の部位は、論文の表にない「仮」の分類を含みます。</li>
-<li>記録・比較用の目安です。適量の判定や医療上の助言ではありません。</li>
+<li>＊の部位は、論文の表にない「仮」の分類を含みます。このツールは試作版です。</li>
 <li>入力内容はお使いのブラウザ内にだけ保存され、外部へは送信されません。</li>
 <li>出典：Pelland et al., Sports Medicine 2026;56:481–505. <a href="https://doi.org/10.1007/s40279-025-02344-w">https://doi.org/10.1007/s40279-025-02344-w</a></li>
 </ul>
 </section>
 <details class="more"><summary>詳細設定（開く）</summary>
-<label>部位の割り当てを変える種目<select id="which"></select></label>
+<label>使う部位を変えたい種目<select id="which"></select></label>
 <p class="sub" id="src"></p>
 <div class="parts" id="parts"></div>
 <button class="reset" id="reset" type="button">最初の状態に戻す</button>
@@ -92,7 +103,9 @@ a{color:inherit;overflow-wrap:anywhere}
 <script>
 "use strict";
 const M=["胸","広背筋","僧帽筋","三角筋前部","三角筋中部","上腕二頭筋","上腕三頭筋","大腿四頭筋","ハムストリングス","臀部","ふくらはぎ","腹筋"];
-// d:直接 a:補助 g:論文の表1で確認できず、試作上の仮定とした部位
+// d:メイン a:ついで（0.5換算） g:論文の表1で確認できず、試作上の仮定とした部位
+const N={"広背筋":"背中","僧帽筋":"背中の上側","三角筋前部":"肩の前","三角筋中部":"肩の横","上腕二頭筋":"力こぶ","上腕三頭筋":"二の腕","大腿四頭筋":"太もも前","ハムストリングス":"太もも裏","臀部":"お尻","腹筋":"お腹"};
+const nm=m=>N[m]||m;
 const P={
 "ベンチプレス":{d:["胸"],a:["三角筋前部","上腕三頭筋"]},
 "ダンベルフライ":{d:["胸"]},
@@ -138,15 +151,15 @@ function list(focus){
  detail()}
 function detail(){
  const e=S[cur];$("which").replaceChildren(...S.map((x,i)=>opt(i,`${i+1}. ${x.p}`,i===cur)));
- const src=()=>{$("src").textContent=e.edited?"自分で変更した割り当て":P[e.p].g?"仮の割り当てを含む："+P[e.p].g.join("、"):"論文の表に基づく割り当て"};src();
- $("parts").replaceChildren(...M.map(m=>{const v=e.roles[m]||0,c=el("select",{},opt(0,"なし",!v),opt(1,"主に使う（1）",v===1),opt(.5,"補助（0.5）",v===.5));
-  c.onchange=()=>{const n=Number(c.value);if(n)e.roles[m]=n;else delete e.roles[m];e.edited=true;src();draw()};return el("label",{},m,c)}))}
+ const src=()=>{$("src").textContent=e.edited?"自分で変更した割り当て":P[e.p].g?"仮の割り当てを含む："+P[e.p].g.map(nm).join("、"):"論文の表に基づく割り当て"};src();
+ $("parts").replaceChildren(...M.map(m=>{const v=e.roles[m]||0,c=el("select",{},opt(0,"なし",!v),opt(1,"メイン（1）",v===1),opt(.5,"ついで（0.5）",v===.5));
+  c.onchange=()=>{const n=Number(c.value);if(n)e.roles[m]=n;else delete e.roles[m];e.edited=true;src();draw()};return el("label",{},N[m]?`${N[m]}（${m}）`:m,c)}))}
 function draw(){
- const R=M.map(m=>({m,t:S.reduce((a,e)=>a+(e.roles[m]||0)*e.sets*e.days,0),
+ const R=M.map(m=>({m,...S.reduce((a,e)=>{const w=e.roles[m]||0,v=w*e.sets*e.days;a.t+=v;if(w===1)a.x+=v;else a.y+=v;return a},{t:0,x:0,y:0}),
   g:S.some(e=>e.sets&&!e.edited&&e.roles[m]&&P[e.p].g?.includes(m))})).filter(r=>r.t>0);
  const max=Math.max(10,...R.map(r=>r.t));
- $("chart").replaceChildren(...(R.length?R.map(r=>{const i=el("i",{ariaHidden:"true"});i.style.width=r.t/max*100+"%";
-  return el("div",{className:"bar"},el("span",{textContent:r.m+(r.g?"＊":"")}),el("div",{},i),el("b",{textContent:Number.isInteger(r.t)?r.t:r.t.toFixed(1)}))}):[el("p",{className:"sub",textContent:"「＋」を押すと、ここにグラフが出ます。"})]));
+ $("chart").replaceChildren(...(R.length?R.map(r=>{const bars=[["m",r.x],["s",r.y]].filter(q=>q[1]).map(([c,v])=>{const i=el("i",{className:c,ariaHidden:"true"});i.style.width=v/max*100+"%";return i});
+  return el("div",{className:"bar"},el("span",{textContent:nm(r.m)+(r.g?"＊":"")}),el("div",{},...bars),el("b",{textContent:Number.isInteger(r.t)?r.t:r.t.toFixed(1)}))}):[el("p",{className:"sub",textContent:"「＋」を押すと、ここにグラフが出ます。"})]));
  try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
 $("add").append(opt("","種目を選ぶ",true),...Object.keys(P).map(n=>opt(n,n)));
 $("add").onchange=()=>{const v=$("add").value;if(!v)return;S.push(mk(v));$("add").value="";list(S.length-1);draw()};
