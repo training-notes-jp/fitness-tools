@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>実質セット数カウンター（試作）</title>
+<meta name="description" content="補助的に使った部位を0.5セットとして数え、部位別の週間セット数の目安を計算する試作ツールです。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="実質セット数カウンター（試作）">
+<meta property="og:description" content="補助的に使った部位を0.5セットとして数え、部位別の週間セット数の目安を計算します。">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23257de0' d='M4 6h24v8H4z'/%3E%3Cpath fill='%23f47230' d='M4 18h14v8H4z'/%3E%3C/svg%3E">
+<style>
+:root{color-scheme:light;--page:#f3f5f7;--card:#fff;--ink:#191919;--sub:#5c6167;--line:#d9dde2;--ctl:#858c94;--direct:#257de0;--assist:#f47230;--focus:#1757ac}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--page:#101113;--card:#191919;--ink:#efefef;--sub:#a8adb3;--line:#36393d;--ctl:#7d848c;--direct:#338ced;--assist:#e76624;--focus:#84b9f3}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.65 system-ui,-apple-system,"Hiragino Sans","Noto Sans JP","Noto Sans CJK JP",sans-serif}
+main{max-width:980px;margin:auto;padding:24px 16px 48px}
+h1{font-size:1.6rem;line-height:1.3;margin:0 0 8px;text-wrap:balance}
+h2{font-size:1.1rem;margin:0 0 12px}
+p{margin:0 0 12px}.sub,.src{color:var(--sub);font-size:.875rem}
+.grid{display:grid;gap:16px;margin-top:20px}
+.grid>*{min-width:0}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:1px solid var(--ctl);border-radius:8px;min-height:44px}
+button{cursor:pointer;padding:6px 14px}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.ex{border-top:1px solid var(--line);padding:14px 0}.ex:first-child{border-top:0;padding-top:0}
+.name{display:flex;gap:8px;margin-bottom:8px}.name select,.name input{flex:1;min-width:0;width:100%;padding:0 10px}
+.nums{display:flex;gap:12px}.nums label{flex:1;font-size:.875rem;color:var(--sub)}
+.nums input{display:block;width:100%;padding:0 10px;color:var(--ink);font-size:1rem}
+summary{cursor:pointer;padding:10px 0;font-size:.875rem;min-height:44px}
+.parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:8px}
+.parts label{font-size:.875rem}.parts select{display:block;width:100%;padding:0 6px;font-size:1rem}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.main{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.875rem;margin-bottom:12px}
+.key{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px}
+.d{background:var(--direct)}.a{background:var(--assist)}
+.bar{border-top:1px solid var(--line)}.bar:first-child{border:0}
+.bar summary{display:block;list-style:none;padding:10px 0;font-size:1rem}.bar summary::-webkit-details-marker{display:none}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.top b{font-variant-numeric:tabular-nums}
+.track{display:flex;gap:2px;height:16px;margin:4px 0}.track i{display:block;height:100%;min-width:2px}.track i:last-child{border-radius:0 4px 4px 0}
+.bar ul{margin:0 0 12px;padding-left:20px;font-size:.875rem}
+.notes{margin-top:16px}.notes li{margin-bottom:6px}.notes ul{padding-left:20px;margin:0}
+a{color:inherit;overflow-wrap:anywhere}
+@media(min-width:820px){.grid{grid-template-columns:1fr 1fr;align-items:start}.result{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto}}
+@media(forced-colors:active){.key,.track i{forced-color-adjust:none}}
+</style>
+</head>
+<body>
+<main>
+<h1>実質セット数カウンター</h1>
+<p>補助的に使った部位を0.5セットとして数え、部位別の週間セット数の目安を計算します。</p>
+<p class="sub">試作版。実質セット数 ＝ 直接セット ＋ 補助セット × 0.5</p>
+<div class="grid">
+<section aria-labelledby="h-in"><h2 id="h-in">1週間の種目</h2><div id="list"></div>
+<div class="acts"><button class="main" id="add" type="button">種目を追加</button><button id="reset" type="button">入力例に戻す</button></div></section>
+<section class="result" aria-labelledby="h-out"><h2 id="h-out">部位別の週間セット数</h2>
+<div class="legend"><span><i class="key d"></i>直接</span><span><i class="key a"></i>補助（0.5換算後）</span></div>
+<p class="sub">部位をタップすると内訳が開きます。「研究の区分」は集団データの参考情報で、あなたの適量を示すものではありません。</p>
+<div id="chart"></div><p id="zero" class="sub"></p></section>
+</div>
+<section class="notes"><h2>計算の前提</h2><ul class="sub">
+<li>0.5換算は、67研究・2,058人の統合解析で、比較した3通りの数え方のうち、データに最もよく合ったと報告されています。対象は健康な人で、男性が約8割、平均約25歳、期間は平均約10週でした。</li>
+<li>「研究の区分」は筋肥大の解析によるものです。「効率が高い」は、検出できる上乗せを得るのに必要な追加セットが少ないという意味で、最も伸びる量という意味ではありません。25セット前後を超える研究は少なく、不確かさが大きくなります。</li>
+<li>広背筋、三角筋中部、臀部、ふくらはぎ、腹筋は、論文の筋肥大の表に測定部位として載っていないため、区分を表示しません。</li>
+<li>けがや疲労など、セット数を増やすことの負の影響は、この研究では調べられていません。</li>
+<li>0.5は一律の仮定です。種目ごとの実際の負荷や効果を測った値ではありません。</li>
+<li>種目ごとの分類には、論文の表にない「仮の割り当て」が含まれます。該当する種目には表示があり、変更もできます。</li>
+<li>計算結果は記録・比較用の目安です。適正量の判定や医療上の助言ではありません。</li>
+<li>入力内容は、お使いのブラウザ内にだけ保存されます。このツールが入力内容を外部へ送信することはありません。</li>
+<li>出典：Pelland et al., Sports Medicine 2026;56:481–505. <a href="https://doi.org/10.1007/s40279-025-02344-w">https://doi.org/10.1007/s40279-025-02344-w</a></li>
+</ul></section>
+</main>
+<script>
+"use strict";
+const M=["胸","広背筋","僧帽筋","三角筋前部","三角筋中部","上腕二頭筋","上腕三頭筋","大腿四頭筋","ハムストリングス","臀部","ふくらはぎ","腹筋"];
+// d:直接 a:補助 g:論文の表1Aで確認できず、試作上の仮定とした部位
+const P={
+"ベンチプレス":{d:["胸"],a:["三角筋前部","上腕三頭筋"]},
+"ダンベルフライ":{d:["胸"]},
+"ショルダープレス":{d:["三角筋前部"],a:["上腕三頭筋"]},
+"サイドレイズ":{d:["三角筋中部"],g:["三角筋中部"]},
+"ラットプルダウン":{d:["広背筋"],a:["上腕二頭筋","僧帽筋"],g:["広背筋"]},
+"ロウ":{d:["広背筋"],a:["上腕二頭筋","僧帽筋"],g:["広背筋"]},
+"アームカール":{d:["上腕二頭筋"]},
+"プレスダウン":{d:["上腕三頭筋"]},
+"スクワット":{d:["大腿四頭筋"],a:["臀部"],g:["臀部"]},
+"レッグプレス":{d:["大腿四頭筋"],a:["臀部"],g:["臀部"]},
+"ブルガリアンスクワット":{d:["大腿四頭筋"],a:["臀部"],g:["臀部"]},
+"レッグエクステンション":{d:["大腿四頭筋"]},
+"レッグカール":{d:["ハムストリングス"]},
+"ルーマニアンデッドリフト":{d:["ハムストリングス","臀部"],g:["ハムストリングス","臀部"]},
+"ヒップスラスト":{d:["臀部"],a:["ハムストリングス"],g:["臀部","ハムストリングス"]},
+"カーフレイズ":{d:["ふくらはぎ"],g:["ふくらはぎ"]},
+"クランチ":{d:["腹筋"],g:["腹筋"]}};
+// 出版版の表3（筋肥大）。整数の区分なので、端数は切り捨てて判定する
+const TIER=[[43,"43セット以上：データ不足で不明"],[30,"30〜42セット：効率が最も低い"],[19,"19〜29セット：効率が低い"],[11,"11〜18セット：効率は中間"],[5,"5〜10セット：効率が高い"],[4,"4セット：検出可能な変化が推定された最少量"],[0,"4セット未満：区分なし"]];
+const MEASURED=new Set(["胸","僧帽筋","三角筋前部","上腕二頭筋","上腕三頭筋","大腿四頭筋","ハムストリングス"]);
+const tier=r=>"研究の区分｜"+(MEASURED.has(r.m)?TIER.find(t=>Math.floor(r.t)>=t[0])[1]:"対象外（論文の表に測定なし）");
+const CUSTOM="自分で入力",KEY="fractional-sets-v1",$=id=>document.getElementById(id);
+const roles=p=>{const r={};(P[p]?.d||[]).forEach(m=>r[m]=1);(P[p]?.a||[]).forEach(m=>r[m]=.5);return r};
+const mk=(p,sets,days)=>({p,name:"",sets,days,roles:roles(p),edited:false});
+const sample=()=>[mk("ベンチプレス",3,2),mk("ロウ",3,2),mk("スクワット",3,2),mk("アームカール",3,1),mk("レッグカール",3,1)];
+const clean=(v,max)=>{const n=Math.floor(Number(v));return Number.isFinite(n)?Math.min(max,Math.max(0,n)):0};
+function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(!Array.isArray(x))return sample();
+ return x.filter(e=>e&&(P[e.p]||e.p===CUSTOM)).map(e=>{const r={};M.forEach(m=>{const v=e.roles?.[m];if(v===1||v===.5)r[m]=v});
+ return{p:e.p,name:String(e.name||"").slice(0,30),sets:clean(e.sets,30),days:clean(e.days,7),roles:r,edited:!!e.edited}})}catch{return sample()}}
+let S=load();const open=new Set();
+const el=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e};
+const label=e=>e.p===CUSTOM?(e.name.trim()||"名称未入力の種目"):e.p;
+const fmt=n=>Number.isInteger(n)?String(n):n.toFixed(1);
+function source(e){if(e.p===CUSTOM)return"割り当て：自分で設定";if(e.edited)return"割り当て：自分で変更";
+ const g=P[e.p].g;return g?"仮の割り当てを含む："+g.join("、"):"割り当て：論文の表に基づく"}
+function num(e,k,text,max){const i=el("input",{type:"number",inputMode:"numeric",min:0,max,step:1,value:e[k]});
+ i.oninput=()=>{e[k]=clean(i.value,max);draw()};i.onblur=()=>{i.value=e[k]};return el("label",{},text,i)}
+function list(){const L=$("list");L.replaceChildren();
+ if(!S.length)L.append(el("p",{className:"sub",textContent:"種目がありません。「種目を追加」から入力してください。"}));
+ S.forEach((e,ix)=>{
+ const s=el("select",{ariaLabel:`種目${ix+1}`},...[...Object.keys(P),CUSTOM].map(n=>el("option",{value:n,textContent:n,selected:n===e.p})));
+ s.onchange=()=>{e.p=s.value;e.roles=roles(e.p);e.edited=false;list();draw();$("list").querySelectorAll(".ex")[ix].querySelector("select").focus()};
+ const del=el("button",{type:"button",textContent:"削除",ariaLabel:label(e)+"を削除"});
+ del.onclick=()=>{S.splice(ix,1);list();draw();$("add").focus()};
+ const src=el("span",{className:"src",textContent:source(e)});
+ const parts=el("div",{className:"parts"},...M.map(m=>{const v=e.roles[m]||0;
+  const c=el("select",{},...[[0,"なし"],[1,"直接（1）"],[.5,"補助（0.5）"]].map(([a,b])=>el("option",{value:a,textContent:b,selected:a===v})));
+  c.onchange=()=>{const n=Number(c.value);if(n)e.roles[m]=n;else delete e.roles[m];e.edited=true;src.textContent=source(e);draw()};
+  return el("label",{},m,c)}));
+ const box=el("div",{className:"ex"},el("div",{className:"name"},s,del));
+ if(e.p===CUSTOM){const n=el("input",{type:"text",maxLength:30,placeholder:"種目名",value:e.name,ariaLabel:"種目名"});n.oninput=()=>{e.name=n.value;draw()};box.append(el("div",{className:"name"},n))}
+ box.append(el("div",{className:"nums"},num(e,"sets","1回のセット数",30),num(e,"days","週の回数",7)),
+  el("details",{open:e.p===CUSTOM&&!Object.keys(e.roles).length},el("summary",{},"部位の割り当て　",src),parts));
+ L.append(box)})}
+function draw(){
+ const R=M.map(m=>{let d=0,a=0;const from=[];S.forEach(e=>{const w=e.roles[m],n=e.sets*e.days;if(!w||!n)return;
+  if(w===1)d+=n;else a+=n;from.push(`${label(e)}：${w===1?n+"セット（直接）":n+" × 0.5 ＝ "+fmt(n*.5)+"セット（補助）"}`)});return{m,d,a,t:d+a*.5,from}});
+ const on=R.filter(r=>r.t>0).sort((x,y)=>y.t-x.t),max=on[0]?.t||1,C=$("chart");C.replaceChildren();
+ if(!on.length)C.append(el("p",{textContent:"セット数と部位を入力すると、ここにグラフが表示されます。"}));
+ on.forEach(r=>{const tr=el("div",{className:"track",ariaHidden:"true"});
+  [["d",r.d],["a",r.a*.5]].forEach(([c,v])=>{if(v){const i=el("i",{className:c});i.style.width=v/max*100+"%";tr.append(i)}});
+  const D=el("details",{className:"bar",open:open.has(r.m)},el("summary",{title:r.from.join("\n")},el("div",{className:"top"},el("span",{textContent:r.m}),el("b",{textContent:fmt(r.t)+"セット"})),tr,
+   el("div",{className:"sub",textContent:`直接 ${r.d} ＋ 補助 ${r.a} × 0.5`}),el("div",{className:"sub",textContent:tier(r)})),el("ul",{},...r.from.map(x=>el("li",{textContent:x}))));
+  D.ontoggle=()=>D.isConnected&&(D.open?open.add(r.m):open.delete(r.m));C.append(D)});
+ const z=R.filter(r=>!r.t).map(r=>r.m);$("zero").textContent=on.length&&z.length?"入力のない部位："+z.join("、"):"";
+ try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}
+}
+$("add").onclick=()=>{S.push(mk("ベンチプレス",3,1));list();draw();$("list").lastElementChild.querySelector("select").focus()};
+$("reset").onclick=()=>{if(confirm("今の入力を消して、入力例に戻しますか？")){S=sample();open.clear();list();draw()}};
+list();draw();
+</script>
+</body>
+</html>
