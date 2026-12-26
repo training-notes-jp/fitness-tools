@@ -45,6 +45,18 @@ button{cursor:pointer;touch-action:manipulation}
 .bar b{text-align:right;font-size:1rem;font-variant-numeric:tabular-nums}
 .bar div{display:flex;gap:2px}.bar i{display:block;height:16px;min-width:2px;transition:width .15s}.bar i:last-child{border-radius:0 4px 4px 0}
 #chart{margin-top:6px}
+.hint{font-size:.8125rem;color:var(--sub);margin:3px 0 8px}
+.chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.chips button{min-height:44px;padding:4px;border:2px solid transparent;border-radius:10px;background:var(--btn);font-size:.8125rem;line-height:1.25}
+.chips button[aria-pressed=true]{border-color:var(--bar);font-weight:700}
+.chips b{font-variant-numeric:tabular-nums}
+#act{margin-top:10px}#act h3{font-size:.875rem;margin:10px 0 4px}
+.do{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;min-height:48px;margin-top:6px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--page);text-align:left;font-size:.875rem;line-height:1.35}
+.do b{white-space:nowrap;font-variant-numeric:tabular-nums}
+#msg:not(:empty){margin:10px 0 0;padding:8px 12px;border-radius:10px;background:var(--btn);font-size:.875rem}
+#undo{border:0;background:none;color:var(--focus);text-decoration:underline;min-height:44px;padding:0 4px}
+.copy{width:100%;min-height:48px;margin-top:14px;border:0;border-radius:10px;background:var(--focus);color:var(--page);font-weight:700}
+body{overflow-anchor:none}
 .notes{border-top:1px solid var(--line);padding-top:16px}
 .notes h2{font-size:1rem;margin-bottom:6px}
 .notes ul{margin:0;padding-left:18px;font-size:.8125rem;color:var(--sub)}.notes li{margin-bottom:5px}
@@ -68,7 +80,7 @@ a{color:inherit;overflow-wrap:anywhere}
 <ol class="how" aria-label="使い方 3ステップ">
 <li>① 自分のメニューに合わせて「＋ / −」を押す</li>
 <li>② 押した瞬間に、下の棒グラフが自動で伸び縮みする</li>
-<li>③ 「多い部位・少ない部位」を見て、今週のメニュー調整に使う</li>
+<li>③ 気になる部位をタップして、今週のメニューを直す</li>
 </ol>
 <section>
 <h2>STEP 1：1週間のメニューを調整する</h2>
@@ -80,6 +92,14 @@ a{color:inherit;overflow-wrap:anywhere}
 <h2>STEP 2：部位ごとの合計セット数（自動計算）</h2>
 <div class="legend"><span><i class="m"></i>メインで効く分</span><span><i class="s"></i>ついでに効く分（0.5換算）</span></div>
 <div id="chart"></div>
+</section>
+<section>
+<h2>STEP 3：気になる部位を選んで直す</h2>
+<p class="hint">増やしたい・減らしたい部位を1つタップ（少ない順）</p>
+<div class="chips" id="chips"></div>
+<div id="msg" role="status"></div>
+<div id="act"></div>
+<button class="copy" id="copy" type="button">このメニューをコピーする</button>
 </section>
 <section class="notes">
 <h2>この計算の前提</h2>
@@ -132,7 +152,7 @@ const fit=(v,k)=>Math.min(LIM[k][1],Math.max(LIM[k][0],Math.floor(Number(v))||0)
 function load(){try{const x=JSON.parse(localStorage.getItem(KEY));if(!Array.isArray(x)||!x.length)return sample();
  const y=x.filter(e=>e&&Object.hasOwn(P,e.p)).map(e=>{const r={};M.forEach(m=>{const v=e.roles?.[m];if(v===1||v===.5)r[m]=v});
   return{p:e.p,sets:fit(e.sets,"sets"),days:fit(e.days,"days"),roles:r,edited:!!e.edited}});return y.length?y:sample()}catch{return sample()}}
-let S=load(),cur=0;
+let S=load(),cur=0,part=null,prev=null;
 const el=(t,o={},...k)=>{const e=Object.assign(document.createElement(t),o);e.append(...k);return e};
 const opt=(v,t,s)=>el("option",{value:v,textContent:t,selected:!!s});
 function stepper(e,k,name){
@@ -154,17 +174,51 @@ function detail(){
  const src=()=>{$("src").textContent=e.edited?"自分で変更した割り当て":P[e.p].g?"仮の割り当てを含む："+P[e.p].g.map(nm).join("、"):"論文の表に基づく割り当て"};src();
  $("parts").replaceChildren(...M.map(m=>{const v=e.roles[m]||0,c=el("select",{},opt(0,"なし",!v),opt(1,"メイン（1）",v===1),opt(.5,"ついで（0.5）",v===.5));
   c.onchange=()=>{const n=Number(c.value);if(n)e.roles[m]=n;else delete e.roles[m];e.edited=true;src();draw()};return el("label",{},N[m]?`${N[m]}（${m}）`:m,c)}))}
-function draw(){
+const total=(L,m)=>L.reduce((a,e)=>a+(e.roles[m]||0)*e.sets*e.days,0);
+const f=n=>Number.isInteger(n)?String(n):n.toFixed(1);
+const copyS=()=>S.map(e=>({...e,roles:{...e.roles}}));
+// 選んだ部位を増やす・減らす候補。適量は判定せず、変更前後の数だけを示す
+function plans(m){
+ const up=[],down=[],now=total(S,m);
+ const push=(L,text,fn)=>{const c=copyS();fn(c);L.push({text,next:c,to:total(c,m)})};
+ const by=S.map((e,i)=>({e,i,w:e.roles[m]||0})).filter(x=>x.w).sort((a,b)=>b.w-a.w);
+ Object.keys(P).filter(p=>!S.some(e=>e.p===p)&&P[p].d?.includes(m)).slice(0,by.some(x=>x.w===1)?1:2)
+  .forEach(p=>push(up,`${p}を足す（3セット×週1回）`,c=>c.push(mk(p,3,1))));
+ by.filter(x=>x.e.sets<LIM.sets[1]).slice(0,1).forEach(x=>push(up,`${x.e.p}を1回${x.e.sets+1}セットにする`,c=>c[x.i].sets++));
+ by.filter(x=>x.e.sets>0).slice(0,2).forEach(x=>push(down,`${x.e.p}を1回${x.e.sets-1}セットにする`,c=>c[x.i].sets--));
+ return{now,up,down}}
+function apply(q){
+ const top=$("chips").getBoundingClientRect().top,old=S;
+ prev=old;S=q;cur=0;list();draw(true);
+ const ch=M.filter(m=>total(old,m)!==total(S,m)).map(m=>`${nm(m)} ${f(total(old,m))}→${f(total(S,m))}`);
+ const u=el("button",{id:"undo",type:"button",textContent:"元に戻す"});
+ u.onclick=()=>{const t=$("chips").getBoundingClientRect().top;S=prev;cur=0;list();draw();scrollBy(0,$("chips").getBoundingClientRect().top-t)};
+ $("msg").replaceChildren("変わった部位："+ch.join("、")+" ",u);
+ scrollBy(0,$("chips").getBoundingClientRect().top-top)}
+function next(){
+ $("chips").replaceChildren(...M.map(m=>({m,t:total(S,m)})).sort((a,b)=>a.t-b.t).map(({m,t})=>{
+  const b=el("button",{type:"button",ariaPressed:String(part===m)},nm(m)+" ",el("b",{textContent:f(t)}));
+  b.onclick=()=>{part=part===m?null:m;next();[...$("chips").children].find(x=>x.dataset.m===m).focus({preventScroll:true})};b.dataset.m=m;return b}));
+ const A=$("act");A.replaceChildren();if(!part)return;
+ const q=plans(part),g=(t,L)=>{if(L.length)A.append(el("h3",{textContent:t}),...L.map(x=>{const b=el("button",{className:"do",type:"button"},el("span",{textContent:x.text}),el("b",{textContent:`${f(q.now)} → ${f(x.to)}`}));b.onclick=()=>apply(x.next);return b}))};
+ g(`「${nm(part)}」を増やすなら`,q.up);g(`「${nm(part)}」を減らすなら`,q.down);
+ A.append(el("p",{className:"hint",textContent:"増やすかどうかは目的と体調しだいです。増やすときは少しずつ。疲れや痛みがあるときは増やさないでください。"}))}
+function draw(keep){
+ if(!keep)$("msg").replaceChildren();next();
  const R=M.map(m=>({m,...S.reduce((a,e)=>{const w=e.roles[m]||0,v=w*e.sets*e.days;a.t+=v;if(w===1)a.x+=v;else a.y+=v;return a},{t:0,x:0,y:0}),
   g:S.some(e=>e.sets&&!e.edited&&e.roles[m]&&P[e.p].g?.includes(m))})).filter(r=>r.t>0);
  const max=Math.max(10,...R.map(r=>r.t));
  $("chart").replaceChildren(...(R.length?R.map(r=>{const bars=[["m",r.x],["s",r.y]].filter(q=>q[1]).map(([c,v])=>{const i=el("i",{className:c,ariaHidden:"true"});i.style.width=v/max*100+"%";return i});
   return el("div",{className:"bar"},el("span",{textContent:nm(r.m)+(r.g?"＊":"")}),el("div",{},...bars),el("b",{textContent:Number.isInteger(r.t)?r.t:r.t.toFixed(1)}))}):[el("p",{className:"sub",textContent:"「＋」を押すと、ここにグラフが出ます。"})]));
  try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}}
+$("copy").onclick=async()=>{
+ const t="【1週間の筋トレメニュー】\n"+S.filter(e=>e.sets).map(e=>`・${e.p}：${e.sets}セット×週${e.days}回`).join("\n");
+ let ok=false;try{await navigator.clipboard.writeText(t);ok=true}catch{const a=el("textarea",{value:t,readOnly:true});a.style.cssText="position:fixed;top:0;opacity:0";document.body.append(a);a.select();try{ok=document.execCommand("copy")}catch{}a.remove()}
+ $("copy").textContent=ok?"コピーしました。メモ帳などに貼れます":"コピーできませんでした";setTimeout(()=>$("copy").textContent="このメニューをコピーする",2500)};
 $("add").append(opt("","種目を選ぶ",true),...Object.keys(P).map(n=>opt(n,n)));
 $("add").onchange=()=>{const v=$("add").value;if(!v)return;S.push(mk(v));$("add").value="";list(S.length-1);draw()};
 $("which").onchange=()=>{cur=Number($("which").value);detail()};
-$("reset").onclick=()=>{S=sample();cur=0;list();draw()};
+$("reset").onclick=()=>{S=sample();cur=0;part=null;list();draw()};
 list();draw();
 </script>
 </body>
